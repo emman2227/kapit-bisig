@@ -1,10 +1,14 @@
 /**
  * seedBrgy5x10.js - DEV-ONLY seed script
  *
- * Seeds:
- * - 5 households per barangay across 10 barangays (50 residents total)
+ * Seeds (configurable):
+ * - N households per barangay across 10 barangays
  * - 1 claim token per seeded household
- * - 1 seeded distribution per barangay
+ * - M seeded distributions per barangay
+ *
+ * Defaults:
+ * - 12 households per barangay (120 total)
+ * - 3 distributions per barangay (30 total)
  *
  * Barangays:
  *   Bolo, Bongalon, Dulig, Laois, Magsaysay,
@@ -12,6 +16,12 @@
  *
  * Run from apps/web/apps:
  *   node server/scripts/seedBrgy5x10.js
+ *
+ * Optional env overrides:
+ *   SEED_TAG=BRGY_LOADTEST
+ *   SEED_HOUSEHOLDS_PER_BARANGAY=12
+ *   SEED_DISTRIBUTIONS_PER_BARANGAY=3
+ *   SEED_DISTRIBUTION_SPACING_DAYS=7
  *
  * Idempotent for this seed set via SEED_TAG.
  */
@@ -23,7 +33,28 @@ const bcrypt = require('bcrypt');
 
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/kapit-bisig';
 const SALT_ROUNDS = 12;
-const SEED_TAG = 'BRGY5X10_SEPOLIA';
+
+function parsePositiveInt(rawValue, fallback) {
+  const raw = String(rawValue || '').trim();
+  if (!raw) return fallback;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 1) return fallback;
+  return Math.floor(parsed);
+}
+
+const SEED_TAG = (process.env.SEED_TAG || 'BRGY_LOADTEST_V1').trim();
+const HOUSEHOLDS_PER_BARANGAY = parsePositiveInt(
+  process.env.SEED_HOUSEHOLDS_PER_BARANGAY,
+  12,
+);
+const DISTRIBUTIONS_PER_BARANGAY = parsePositiveInt(
+  process.env.SEED_DISTRIBUTIONS_PER_BARANGAY,
+  3,
+);
+const DISTRIBUTION_SPACING_DAYS = parsePositiveInt(
+  process.env.SEED_DISTRIBUTION_SPACING_DAYS,
+  7,
+);
 
 const ResidentSchema = new mongoose.Schema(
   {
@@ -159,6 +190,12 @@ function todayISO() {
   return new Date().toISOString().split('T')[0];
 }
 
+function isoDateFromOffset(days) {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return d.toISOString().split('T')[0];
+}
+
 function matchLevelForIndex(globalIndex) {
   if (globalIndex % 3 === 0) return 'High Match';
   if (globalIndex % 3 === 1) return 'Medium Match';
@@ -169,8 +206,31 @@ function confidenceForIndex(globalIndex) {
   return 74 + (globalIndex % 20);
 }
 
+async function buildUniqueMobileNumber(Resident, idNumber, globalIndex, brgyCode) {
+  const brgyOffset = BRGYS.findIndex((b) => b.code === brgyCode) + 1;
+  let numeric = 930000000 + brgyOffset * 10000 + globalIndex;
+
+  for (let attempt = 0; attempt < 1000; attempt += 1) {
+    if (numeric > 999999999) numeric = 930000000 + attempt;
+    const candidate = `09${String(numeric).padStart(9, '0')}`;
+    const conflict = await Resident.findOne({
+      mobileNumber: candidate,
+      idNumber: { $ne: idNumber },
+    })
+      .select('_id')
+      .lean();
+
+    if (!conflict) return candidate;
+    numeric += 1;
+  }
+
+  throw new Error(`Unable to generate unique mobile number for ${idNumber}`);
+}
+
 async function main() {
-  console.log('\nseedBrgy5x10 - seeding 10 barangays x 5 households\n');
+  console.log(
+    `\nseedBrgy5x10 - seeding ${BRGYS.length} barangays x ${HOUSEHOLDS_PER_BARANGAY} households (seedTag=${SEED_TAG})\n`,
+  );
 
   await mongoose.connect(MONGODB_URI);
   console.log(`Connected to MongoDB (${MONGODB_URI})`);
@@ -194,15 +254,20 @@ async function main() {
 
   let globalIndex = 0;
   for (const brgy of BRGYS) {
-    for (let i = 1; i <= 5; i++) {
+    for (let i = 1; i <= HOUSEHOLDS_PER_BARANGAY; i++) {
       globalIndex += 1;
 
       const firstName = FIRST_NAMES[(globalIndex - 1) % FIRST_NAMES.length];
       const lastName = LAST_NAMES[((globalIndex - 1) * 3) % LAST_NAMES.length];
       const fullName = `${firstName} ${lastName}`;
       const householdCode = `HH-${brgy.code}-${String(i).padStart(4, '0')}`;
-      const idNumber = `SEED-${SEED_TAG}-${brgy.code}-${String(i).padStart(2, '0')}`;
-      const mobileNumber = `09${String(810000000 + globalIndex)}`;
+      const idNumber = `SEED-${SEED_TAG}-${brgy.code}-${String(i).padStart(4, '0')}`;
+      const mobileNumber = await buildUniqueMobileNumber(
+        Resident,
+        idNumber,
+        globalIndex,
+        brgy.code,
+      );
       const members = 2 + (globalIndex % 6);
       const gender = globalIndex % 2 === 0 ? 'Female' : 'Male';
       const confidence = confidenceForIndex(globalIndex);
@@ -334,27 +399,43 @@ async function main() {
   }
 
   for (const brgy of BRGYS) {
-    const existingDist = await Distribution.findOne({ barangay: brgy.name, seedTag: SEED_TAG });
-    if (!existingDist) {
-      await Distribution.create({
-        barangay: brgy.name,
-        scheduled: todayISO(),
-        households: 5,
-        notes: `Seeded distribution (${SEED_TAG})`,
-        status: 'Unclaimed',
-        seeded: true,
-        seedTag: SEED_TAG,
-      });
-      distsCreated += 1;
-    } else {
-      existingDist.scheduled = todayISO();
-      existingDist.households = 5;
-      existingDist.status = 'Unclaimed';
-      existingDist.seeded = true;
-      existingDist.seedTag = SEED_TAG;
-      existingDist.notes = `Seeded distribution (${SEED_TAG})`;
-      await existingDist.save();
-      distsUpdated += 1;
+    for (let slot = 1; slot <= DISTRIBUTIONS_PER_BARANGAY; slot++) {
+      const distFilter =
+        slot === 1
+          ? {
+              barangay: brgy.name,
+              seedTag: SEED_TAG,
+              $or: [{ seedSlot: slot }, { seedSlot: { $exists: false } }],
+            }
+          : { barangay: brgy.name, seedTag: SEED_TAG, seedSlot: slot };
+
+      const existingDist = await Distribution.findOne(distFilter);
+      const scheduled = isoDateFromOffset((slot - 1) * DISTRIBUTION_SPACING_DAYS);
+      const notes = `Seeded distribution ${slot}/${DISTRIBUTIONS_PER_BARANGAY} (${SEED_TAG})`;
+
+      if (!existingDist) {
+        await Distribution.create({
+          barangay: brgy.name,
+          scheduled,
+          households: HOUSEHOLDS_PER_BARANGAY,
+          notes,
+          status: 'Unclaimed',
+          seeded: true,
+          seedTag: SEED_TAG,
+          seedSlot: slot,
+        });
+        distsCreated += 1;
+      } else {
+        existingDist.scheduled = scheduled;
+        existingDist.households = HOUSEHOLDS_PER_BARANGAY;
+        existingDist.status = 'Unclaimed';
+        existingDist.seeded = true;
+        existingDist.seedTag = SEED_TAG;
+        existingDist.seedSlot = slot;
+        existingDist.notes = notes;
+        await existingDist.save();
+        distsUpdated += 1;
+      }
     }
   }
 
@@ -385,11 +466,18 @@ async function main() {
   console.log(`Residents: ${residentsCreated} created, ${residentsUpdated} updated (total ${residentCount})`);
   console.log(`Tokens: ${tokensCreated} created, ${tokensUpdated} updated (total ${tokenCount})`);
   console.log(`Distributions: ${distsCreated} created, ${distsUpdated} updated (total ${distCount})`);
+  console.log(
+    `Config: householdsPerBarangay=${HOUSEHOLDS_PER_BARANGAY}, distributionsPerBarangay=${DISTRIBUTIONS_PER_BARANGAY}, spacingDays=${DISTRIBUTION_SPACING_DAYS}`,
+  );
 
   console.log('\nPer-barangay checks (seed set only):');
   for (const brgy of BRGYS) {
     const count = await Resident.countDocuments({ seedTag: SEED_TAG, barangay: brgy.name });
-    console.log(`- ${brgy.name}: ${count} households`);
+    const distCountPerBrgy = await Distribution.countDocuments({
+      seedTag: SEED_TAG,
+      barangay: brgy.name,
+    });
+    console.log(`- ${brgy.name}: ${count} households, ${distCountPerBrgy} distributions`);
   }
 
   await mongoose.disconnect();
