@@ -1,9 +1,9 @@
 (globalThis.TURBOPACK = globalThis.TURBOPACK || []).push([
-    "static/chunks/src_app_users_page_tsx_58c7e5._.js",
+    "static/chunks/src_app_users_page_tsx_6db44a._.js",
     {},
 ]);
 (globalThis.TURBOPACK_CHUNK_LISTS = globalThis.TURBOPACK_CHUNK_LISTS || []).push({
-  "path": "static/chunks/src_app_users_page_tsx_58c7e5._.js",
+  "path": "static/chunks/src_app_users_page_tsx_6db44a._.js",
   "chunks": [
     "static/chunks/src_4efdcc._.js",
     "static/chunks/node_modules_next_dist_compiled_react_9f2580._.js",
@@ -14,8 +14,8 @@
     "static/chunks/node_modules_next_dist_0969a9._.js",
     "static/chunks/node_modules_next_fd7967._.js",
     "static/chunks/node_modules_tailwind-merge_dist_bundle-mjs_mjs_b854ac._.js",
-    "static/chunks/node_modules_1af2a4._.js",
-    "static/chunks/src_lib_api_ts_453432._.js"
+    "static/chunks/node_modules_4a78c1._.js",
+    "static/chunks/src_lib_api_ts_56d759._.js"
   ],
   "source": "dynamic"
 });
