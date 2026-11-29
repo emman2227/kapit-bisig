@@ -1,35 +1,18 @@
 import fs from 'fs';
 import path from 'path';
-import crypto from 'crypto';
 
 export const VERIFICATION_IMAGE_MAX_BYTES = 2 * 1024 * 1024;
 export const VERIFICATION_IMAGE_PUBLIC_BASE_PATH = '/uploads/resident-verification';
 
-const UPLOAD_DIR = process.env.VERIFICATION_IMAGE_UPLOAD_DIR
-  ? path.resolve(process.env.VERIFICATION_IMAGE_UPLOAD_DIR)
-  : path.resolve(__dirname, '../../public', VERIFICATION_IMAGE_PUBLIC_BASE_PATH.replace(/^\/uploads\//, 'uploads/'));
-
-function ensureUploadDir(): void {
-  if (!fs.existsSync(UPLOAD_DIR)) {
-    fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-  }
+function getLegacyUploadDir(): string | null {
+  const configured = process.env.VERIFICATION_IMAGE_UPLOAD_DIR?.trim();
+  return configured ? path.resolve(configured) : null;
 }
 
 function parseDataUrl(input: string): { mime: string; base64: string } | null {
   const match = input.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
   if (!match) return null;
   return { mime: match[1], base64: match[2] };
-}
-
-function getExtFromMime(mime: string): string {
-  switch (mime) {
-    case 'image/png':
-      return '.png';
-    case 'image/webp':
-      return '.webp';
-    default:
-      return '.jpg';
-  }
 }
 
 function getMimeFromFileName(fileName: string): string {
@@ -46,10 +29,15 @@ function getMimeFromFileName(fileName: string): string {
 }
 
 /**
- * Persist base64 data-url images and return a static URL path.
+ * Validate base64 data-url verification images and return the data URL directly
+ * for MongoDB storage without writing sensitive files inside the package.
  * If value is already a non-base64 reference, it is returned unchanged.
  */
-export function persistVerificationImage(value: string, prefix: string): string {
+export function persistVerificationImage(
+  value: string,
+  _prefix: string,
+  maxBytes: number = VERIFICATION_IMAGE_MAX_BYTES,
+): string {
   const raw = String(value || '').trim();
   const parsed = parseDataUrl(raw);
   if (!parsed) {
@@ -57,30 +45,18 @@ export function persistVerificationImage(value: string, prefix: string): string 
   }
 
   const buffer = Buffer.from(parsed.base64, 'base64');
-  if (buffer.length > VERIFICATION_IMAGE_MAX_BYTES) {
-    throw new Error(`Verification image exceeds the maximum size of ${Math.floor(VERIFICATION_IMAGE_MAX_BYTES / (1024 * 1024))}MB.`);
+  if (buffer.length > maxBytes) {
+    throw new Error(`Verification image exceeds the maximum size of ${Math.floor(maxBytes / (1024 * 1024))}MB.`);
   }
 
-  // Also best-effort write to local disk if directory is writable (cache)
-  try {
-    ensureUploadDir();
-    const ext = getExtFromMime(parsed.mime);
-    const fileName = `${prefix}-${Date.now()}-${crypto.randomUUID()}${ext}`;
-    const absPath = path.join(UPLOAD_DIR, fileName);
-    fs.writeFileSync(absPath, buffer);
-  } catch {
-    // Disk write error is non-fatal since the data URL is stored in MongoDB
-  }
-
-  // Return the data URL directly so it is stored in MongoDB Atlas,
-  // making it durable across cloud container redeploys and accessible from any client
   return raw;
 }
 
 /**
  * Resolve a stored verification-image reference for an authenticated API
- * response. File-backed images are returned as data URLs so sensitive IDs do
- * not need a separate public static-file route.
+ * response. Data URLs are returned directly; legacy file-backed references
+ * are resolved only when VERIFICATION_IMAGE_UPLOAD_DIR is explicitly set
+ * outside the package.
  */
 export function readVerificationImageAsDataUrl(value: string | undefined): string {
   const raw = String(value || '').trim();
@@ -92,8 +68,13 @@ export function readVerificationImageAsDataUrl(value: string | undefined): strin
     return raw;
   }
 
+  const legacyUploadDir = getLegacyUploadDir();
+  if (!legacyUploadDir) {
+    return '';
+  }
+
   const fileName = path.basename(raw);
-  const absolutePath = path.join(UPLOAD_DIR, fileName);
+  const absolutePath = path.join(legacyUploadDir, fileName);
   if (!fs.existsSync(absolutePath) || !fs.statSync(absolutePath).isFile()) {
     return '';
   }

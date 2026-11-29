@@ -252,7 +252,7 @@ Content-Type: application/json
 
 ## 8. Data Privacy & Security (R.A. 10173)
 
-- **Restricted File Serving**: Government ID uploads are isolated under `/uploads/resident-verification` and cannot be accessed via public static URLs. They are accessible only to authenticated LGU staff via protected API routes.
+- **Restricted Data Serving**: Government ID uploads are stored as validated data URLs in MongoDB (never written to `public/uploads/` or exposed via public static URLs) and are accessible only to authenticated LGU staff via protected API routes.
 - **Payload Encryption**: All ID uploads are encrypted in transit over HTTPS (TLS 1.3).
 - **Transient Memory OCR**: Images processed for OCR extraction are discarded from RAM immediately after feature extraction.
 

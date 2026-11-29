@@ -702,7 +702,7 @@ router.patch(
         if (!frontVal.ok) {
           return res.status(400).json({ success: false, message: frontVal.message });
         }
-        resident.frontIdImage = persistVerificationImage(frontIdImage, 'front_id_assisted');
+        resident.frontIdImage = persistVerificationImage(frontIdImage, 'front_id_assisted', 3 * 1024 * 1024);
       }
 
       if (backIdImage) {
@@ -717,7 +717,7 @@ router.patch(
         if (!backVal.ok) {
           return res.status(400).json({ success: false, message: backVal.message });
         }
-        resident.backIdImage = persistVerificationImage(backIdImage, 'back_id_assisted');
+        resident.backIdImage = persistVerificationImage(backIdImage, 'back_id_assisted', 3 * 1024 * 1024);
       }
 
       if (faceImage) {
@@ -753,7 +753,7 @@ router.patch(
           });
         }
 
-        resident.faceImage = persistVerificationImage(faceImage, 'face_assisted');
+        resident.faceImage = persistVerificationImage(faceImage, 'face_assisted', 3 * 1024 * 1024);
 
         // Re-enroll the face embedding
         enrollResidentFaceEmbedding({

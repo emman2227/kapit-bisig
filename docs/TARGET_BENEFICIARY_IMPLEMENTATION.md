@@ -154,8 +154,8 @@ Resident-authenticated proof uploads now enforce:
 - JPEG, PNG, or WebP image payloads only
 - maximum `2 MB` per image
 - maximum `10 MB` combined payload across all proof photos
-- images are persisted under `/uploads/resident-verification/`
-- `ProofSubmission.photoProofUrl` and `photoProofUrls` store URL references, not raw base64 payloads
+- images are validated and stored directly in MongoDB as `data:image/...` payloads (not written to `public/uploads/resident-verification/`)
+- `ProofSubmission.photoProofUrl` and `photoProofUrls` store validated `data:image/...` payloads in MongoDB
 
 ### Admin
 
@@ -223,8 +223,8 @@ Current requirements across those resident-authenticated flows:
 - front ID, back ID, and face images are validated server-side before storage
 - each image is limited to `2 MB`
 - `/api/residents/register` also rejects total payloads above `8 MB`
-- verification files are written to `/uploads/resident-verification/`
-- resident records store file references in `frontIdImage`, `backIdImage`, and `faceImage`
+- verification images are validated and stored directly in MongoDB (not written to `public/uploads/resident-verification/`)
+- resident records store validated `data:image/...` payloads in `frontIdImage`, `backIdImage`, and `faceImage`
 
 ## 6. Bottlenecks Found and Fixed
 

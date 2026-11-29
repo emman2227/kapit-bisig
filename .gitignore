@@ -5,7 +5,7 @@ mobile/.env
 mobile/.test-dist/
 apps/web/apps/.next-app/
 apps/web/apps/NUL
-apps/web/apps/public/uploads/resident-verification/
+apps/web/apps/public/uploads/
 backend/*-err.log
 backend/*-out.log
 mobile/*-err.log

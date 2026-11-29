@@ -12,6 +12,8 @@ Usage:
 import asyncio
 import base64
 import copy
+import os
+import sys
 import time
 from datetime import datetime
 from pathlib import Path
@@ -57,7 +59,10 @@ def bottleneck_from_ms(ms: int) -> str:
 
 async def run():
     root = Path(__file__).resolve().parents[1]
-    face_img = root / "apps" / "web" / "apps" / "public" / "uploads" / "avatars" / "avatar-69a79c9247e85efb1540526f.jpg"
+    face_img_arg = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("TEST_FACE_IMAGE_PATH", "")
+    if not face_img_arg:
+        raise FileNotFoundError("Provide a local face image path via CLI arg or TEST_FACE_IMAGE_PATH")
+    face_img = Path(face_img_arg)
     no_face_img = root / "apps" / "web" / "apps" / "public" / "images" / "logoW.png"
     tmp_dir = root / "backend" / "_bench_verify"
     tmp_dir.mkdir(exist_ok=True)

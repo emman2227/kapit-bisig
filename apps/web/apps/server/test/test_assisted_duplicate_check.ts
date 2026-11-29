@@ -7,17 +7,14 @@ import { checkDuplicateFace } from '../services/duplicateFaceService';
 async function testDuplicateCheck() {
   console.log('--- Testing checkDuplicateFace integration ---');
 
-  // Find a test image file
-  const testDir = path.resolve(__dirname, '../../public/uploads/resident-verification');
-  const files = fs.readdirSync(testDir).filter((f) => f.startsWith('face-') && f.endsWith('.jpg'));
-
-  if (files.length === 0) {
-    console.log('No test face files found in uploads');
+  // Accept test image path via CLI argument or TEST_FACE_IMAGE_PATH env var (never stored in repo)
+  const testFile = process.argv[2] || process.env.TEST_FACE_IMAGE_PATH;
+  if (!testFile || !fs.existsSync(testFile)) {
+    console.log('Provide a local face image path via CLI arg or TEST_FACE_IMAGE_PATH');
     return;
   }
 
-  const testFile = path.join(testDir, files[0]);
-  console.log('Testing with image:', files[0]);
+  console.log('Testing with image:', path.basename(testFile));
   const imgBuffer = fs.readFileSync(testFile);
   const base64 = `data:image/jpeg;base64,${imgBuffer.toString('base64')}`;
 

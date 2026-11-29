@@ -20,3 +20,4 @@ _bench_lowlight/
 _bench_verify/
 eval_results/
 *.log
+apps/web/apps/public/uploads/
